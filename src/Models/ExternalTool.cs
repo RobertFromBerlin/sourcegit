@@ -29,13 +29,14 @@ namespace SourceGit.Models
         public Bitmap IconImage { get; }
         public bool SupportOpenFolder { get; }
 
-        public ExternalTool(string name, string icon, string execFile, Func<string, List<LaunchOption>> optionsGenerator, bool supportOpenFolder)
+        public ExternalTool(string name, string icon, string execFile, Func<string, List<LaunchOption>> optionsGenerator, bool supportOpenFolder, Func<string, int, string> gotoLineArgsGenerator = null)
         {
             Name = name;
             ExecFile = execFile;
             SupportOpenFolder = supportOpenFolder;
 
             _optionsGenerator = optionsGenerator;
+            _gotoLineArgsGenerator = gotoLineArgsGenerator;
 
             try
             {
@@ -68,7 +69,16 @@ namespace SourceGit.Models
             }
         }
 
+        public void LaunchAtLine(string file, int line)
+        {
+            if (_gotoLineArgsGenerator != null && line > 0)
+                Launch(_gotoLineArgsGenerator(file, line));
+            else
+                Launch(file.Quoted());
+        }
+
         private Func<string, List<LaunchOption>> _optionsGenerator = null;
+        private Func<string, int, string> _gotoLineArgsGenerator = null;
     }
 
     public class VisualStudioInstance
@@ -138,51 +148,51 @@ namespace SourceGit.Models
             _customization ??= new ExternalToolCustomization();
         }
 
-        public void TryAdd(string name, string icon, Func<string> finder, Func<string, List<ExternalTool.LaunchOption>> optionsGenerator = null, bool supportOpenFolder = true)
+        public void TryAdd(string name, string icon, Func<string> finder, Func<string, List<ExternalTool.LaunchOption>> optionsGenerator = null, bool supportOpenFolder = true, Func<string, int, string> gotoLineArgsGenerator = null)
         {
             if (_customization.Excludes.Contains(name))
                 return;
 
             if (_customization.Tools.TryGetValue(name, out var customPath) && File.Exists(customPath))
             {
-                Tools.Add(new ExternalTool(name, icon, customPath, optionsGenerator, supportOpenFolder));
+                Tools.Add(new ExternalTool(name, icon, customPath, optionsGenerator, supportOpenFolder, gotoLineArgsGenerator));
             }
             else
             {
                 var path = finder();
                 if (!string.IsNullOrEmpty(path) && File.Exists(path))
-                    Tools.Add(new ExternalTool(name, icon, path, optionsGenerator, supportOpenFolder));
+                    Tools.Add(new ExternalTool(name, icon, path, optionsGenerator, supportOpenFolder, gotoLineArgsGenerator));
             }
         }
 
         public void VSCode(Func<string> platformFinder)
         {
-            TryAdd("Visual Studio Code", "vscode", platformFinder, GenerateVSCodeLaunchOptions);
+            TryAdd("Visual Studio Code", "vscode", platformFinder, GenerateVSCodeLaunchOptions, true, GenerateVSCodeGotoLineArgs);
         }
 
         public void VSCodeInsiders(Func<string> platformFinder)
         {
-            TryAdd("Visual Studio Code - Insiders", "vscode_insiders", platformFinder, GenerateVSCodeLaunchOptions);
+            TryAdd("Visual Studio Code - Insiders", "vscode_insiders", platformFinder, GenerateVSCodeLaunchOptions, true, GenerateVSCodeGotoLineArgs);
         }
 
         public void VSCodium(Func<string> platformFinder)
         {
-            TryAdd("VSCodium", "codium", platformFinder, GenerateVSCodeLaunchOptions);
+            TryAdd("VSCodium", "codium", platformFinder, GenerateVSCodeLaunchOptions, true, GenerateVSCodeGotoLineArgs);
         }
 
         public void SublimeText(Func<string> platformFinder)
         {
-            TryAdd("Sublime Text", "sublime_text", platformFinder);
+            TryAdd("Sublime Text", "sublime_text", platformFinder, null, true, GenerateFileColonLineArgs);
         }
 
         public void Zed(Func<string> platformFinder)
         {
-            TryAdd("Zed", "zed", platformFinder);
+            TryAdd("Zed", "zed", platformFinder, null, true, GenerateFileColonLineArgs);
         }
 
         public void Cursor(Func<string> platformFinder)
         {
-            TryAdd("Cursor", "cursor", platformFinder);
+            TryAdd("Cursor", "cursor", platformFinder, null, true, GenerateVSCodeGotoLineArgs);
         }
 
         public void FindJetBrainsFromToolbox(Func<string> platformFinder)
@@ -205,7 +215,8 @@ namespace SourceGit.Models
                             $"JetBrains/{tool.ProductCode}",
                             Path.Combine(tool.InstallLocation, tool.LaunchCommand),
                             null,
-                            true));
+                            true,
+                            GenerateJetBrainsGotoLineArgs));
                     }
                 }
                 catch
@@ -232,6 +243,21 @@ namespace SourceGit.Models
                 }
             }, 2);
             return options;
+        }
+
+        private static string GenerateVSCodeGotoLineArgs(string file, int line)
+        {
+            return $"--goto {$"{file}:{line}".Quoted()}";
+        }
+
+        private static string GenerateFileColonLineArgs(string file, int line)
+        {
+            return $"{file}:{line}".Quoted();
+        }
+
+        private static string GenerateJetBrainsGotoLineArgs(string file, int line)
+        {
+            return $"--line {line} {file.Quoted()}";
         }
 
         private ExternalToolCustomization _customization = null;

@@ -735,33 +735,130 @@ namespace SourceGit.Views
 
         private void OnTextViewContextRequested(object sender, ContextRequestedEventArgs e)
         {
-            if (!CanCopyText())
+            var menu = new ContextMenu();
+
+            if (CanCopyText())
+            {
+                var copy = new MenuItem();
+                copy.Header = App.Text("Copy");
+                copy.Icon = this.CreateMenuIcon("Icons.Copy");
+                copy.Click += async (_, ev) =>
+                {
+                    await CopyWithoutIndicatorsAsync();
+                    ev.Handled = true;
+                };
+
+                var copyAsPatch = new MenuItem();
+                copyAsPatch.Header = App.Text("CopyAsPatch");
+                copyAsPatch.Icon = this.CreateMenuIcon("Icons.Copy");
+                copyAsPatch.Click += async (_, ev) =>
+                {
+                    await CopyAsPatchAsync();
+                    ev.Handled = true;
+                };
+
+                menu.Items.Add(copy);
+                menu.Items.Add(copyAsPatch);
+            }
+
+            TryAddOpenEditorHereToContextMenu(menu, e);
+
+            if (menu.Items.Count == 0)
                 return;
 
-            var copy = new MenuItem();
-            copy.Header = App.Text("Copy");
-            copy.Icon = this.CreateMenuIcon("Icons.Copy");
-            copy.Click += async (_, ev) =>
-            {
-                await CopyWithoutIndicatorsAsync();
-                ev.Handled = true;
-            };
-
-            var copyAsPatch = new MenuItem();
-            copyAsPatch.Header = App.Text("CopyAsPatch");
-            copyAsPatch.Icon = this.CreateMenuIcon("Icons.Copy");
-            copyAsPatch.Click += async (_, ev) =>
-            {
-                await CopyAsPatchAsync();
-                ev.Handled = true;
-            };
-
-            var menu = new ContextMenu();
-            menu.Items.Add(copy);
-            menu.Items.Add(copyAsPatch);
             menu.Open(TextArea.TextView);
-
             e.Handled = true;
+        }
+
+        private void TryAddOpenEditorHereToContextMenu(ContextMenu menu, ContextRequestedEventArgs e)
+        {
+            if (DataContext is not ViewModels.TextDiffContext { Option: { } option })
+                return;
+
+            if (this.FindAncestorOfType<DiffView>()?.DataContext is not ViewModels.DiffContext { Repository: { Length: > 0 } repo })
+                return;
+
+            var fullpath = Native.OS.GetAbsPath(repo, option.Path);
+            if (!File.Exists(fullpath))
+                return;
+
+            var line = FindNewLineNumberAt(e);
+
+            var openEditor = new MenuItem();
+            openEditor.Header = App.Text("OpenEditorHere");
+            openEditor.Icon = this.CreateMenuIcon("Icons.OpenWith");
+
+            var tools = Native.OS.ExternalTools;
+            for (var i = 0; i < tools.Count; i++)
+            {
+                var tool = tools[i];
+                var item = new MenuItem();
+                item.Header = tool.Name;
+                item.Icon = new Image { Width = 16, Height = 16, Source = tool.IconImage };
+                item.Click += (_, ev) =>
+                {
+                    tool.LaunchAtLine(fullpath, line);
+                    ev.Handled = true;
+                };
+
+                openEditor.Items.Add(item);
+            }
+
+            if (tools.Count > 0)
+                openEditor.Items.Add(new MenuItem() { Header = "-" });
+
+            var defaultEditor = new MenuItem();
+            defaultEditor.Header = App.Text("Open.SystemDefaultEditor");
+            defaultEditor.Click += (_, ev) =>
+            {
+                Native.OS.OpenWithDefaultEditor(fullpath);
+                ev.Handled = true;
+            };
+            openEditor.Items.Add(defaultEditor);
+
+            if (menu.Items.Count > 0)
+                menu.Items.Add(new MenuItem() { Header = "-" });
+
+            menu.Items.Add(openEditor);
+        }
+
+        private int FindNewLineNumberAt(ContextRequestedEventArgs e)
+        {
+            var view = TextArea.TextView;
+            var docLine = TextArea.Caret.Line;
+            if (e.TryGetPosition(view, out var point) && view.VisualLinesValid)
+            {
+                var visualLine = view.GetVisualLineFromVisualTop(point.Y + view.VerticalOffset);
+                if (visualLine is { IsDisposed: false, FirstDocumentLine: { IsDeleted: false } first })
+                    docLine = first.LineNumber;
+            }
+
+            // Use the new side's lines so that clicks on the old side (side-by-side) map to the
+            // corresponding position in the current file.
+            var lines = DataContext switch
+            {
+                ViewModels.CombinedTextDiff combined => combined.Data.Lines,
+                ViewModels.TwoSideTextDiff twoSides => twoSides.New,
+                _ => null,
+            };
+
+            if (lines == null || lines.Count == 0)
+                return 0;
+
+            var idx = Math.Clamp(docLine - 1, 0, lines.Count - 1);
+            for (var i = idx; i < lines.Count; i++)
+            {
+                if (lines[i].NewLineNumber > 0)
+                    return lines[i].NewLineNumber;
+            }
+
+            for (var i = idx - 1; i >= 0; i--)
+            {
+                if (lines[i].NewLineNumber > 0)
+                    return lines[i].NewLineNumber;
+            }
+
+            return 0;
         }
 
         private void OnTextViewPointerChanged(object sender, PointerEventArgs e)
