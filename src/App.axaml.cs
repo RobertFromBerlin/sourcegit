@@ -427,8 +427,15 @@ namespace SourceGit
         private bool TryLaunchAsCommitViewer(IClassicDesktopStyleApplicationLifetime desktop)
         {
             var args = desktop.Args;
-            if (args is not { Length: > 1 } || !args[0].Equals("--commit", StringComparison.Ordinal))
+            if (args is not { Length: > 0 } || !args[0].Equals("--commit", StringComparison.Ordinal))
                 return false;
+
+            if (args.Length < 2 || string.IsNullOrWhiteSpace(args[1]))
+            {
+                Console.Out.WriteLine("Missing revision. Usage: --commit <REVISION> [<DIR>]");
+                desktop.Shutdown(-1);
+                return true;
+            }
 
             var revision = args[1].Trim('\"').Trim();
             var repo = OpenRepositoryForStandaloneViewer(desktop, args.Length > 2 ? args[2] : null, revision, out var commit);
