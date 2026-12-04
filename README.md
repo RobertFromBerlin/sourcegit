@@ -162,6 +162,8 @@ Users can also launch `SourceGit` from commandline. Usage:
 <SOURCEGIT_EXEC> <DIR>                       // Open repository in existing `SourceGit` instance or a new one
 <SOURCEGIT_EXEC> --history <FILE_OR_DIR>     // Launch `SourceGit` to see the history of a file or dir
 <SOURCEGIT_EXEC> --blame <FILE_PATH>         // Launch `SourceGit` to blame a file (HEAD version only) 
+<SOURCEGIT_EXEC> --commit <REVISION> [<DIR>] // Launch `SourceGit` to see the details of a commit (DIR defaults to the current directory)
+<SOURCEGIT_EXEC> --changes [<DIR>]          // Launch `SourceGit` to see the uncommitted changes (working tree vs. HEAD) of a repository
 ```
 
 ## OpenAI

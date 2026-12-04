@@ -267,6 +267,12 @@ namespace SourceGit
                 if (TryLaunchAsBlameViewer(desktop))
                     return;
 
+                if (TryLaunchAsCommitViewer(desktop))
+                    return;
+
+                if (TryLaunchAsLocalChangesViewer(desktop))
+                    return;
+
                 if (TryLaunchAsCoreEditor(desktop))
                     return;
 
@@ -345,7 +351,7 @@ namespace SourceGit
                 return false;
 
             var fullPath = Path.GetFullPath(args[1].Replace('\\', '/').Trim('\"').Trim());
-            var dir = Path.GetDirectoryName(fullPath);
+            var dir = Directory.Exists(fullPath) ? fullPath : Path.GetDirectoryName(fullPath);
 
             var test = new Commands.QueryRepositoryRootPath(dir).GetResult();
             if (!test.IsSuccess || string.IsNullOrEmpty(test.StdOut))
@@ -416,6 +422,86 @@ namespace SourceGit
             };
             desktop.MainWindow = viewer;
             return true;
+        }
+
+        private bool TryLaunchAsCommitViewer(IClassicDesktopStyleApplicationLifetime desktop)
+        {
+            var args = desktop.Args;
+            if (args is not { Length: > 0 } || !args[0].Equals("--commit", StringComparison.Ordinal))
+                return false;
+
+            if (args.Length < 2 || string.IsNullOrWhiteSpace(args[1]))
+            {
+                Console.Out.WriteLine("Missing revision. Usage: --commit <REVISION> [<DIR>]");
+                desktop.Shutdown(-1);
+                return true;
+            }
+
+            var revision = args[1].Trim('\"').Trim();
+            var repo = OpenRepositoryForStandaloneViewer(desktop, args.Length > 2 ? args[2] : null, revision, out var commit);
+            if (repo == null)
+                return true;
+
+            var detail = new ViewModels.CommitDetail(repo, null) { Commit = commit };
+            desktop.MainWindow = new Views.CommitDetailStandalone() { DataContext = detail };
+            return true;
+        }
+
+        private bool TryLaunchAsLocalChangesViewer(IClassicDesktopStyleApplicationLifetime desktop)
+        {
+            var args = desktop.Args;
+            if (args is not { Length: > 0 } || !args[0].Equals("--changes", StringComparison.Ordinal))
+                return false;
+
+            var repo = OpenRepositoryForStandaloneViewer(desktop, args.Length > 1 ? args[1] : null, "HEAD", out var head);
+            if (repo == null)
+                return true;
+
+            // A null end point means "compare with the working tree".
+            var compare = new ViewModels.RevisionCompare(repo, head, null);
+            desktop.MainWindow = new Views.RevisionCompareStandalone() { DataContext = compare };
+            return true;
+        }
+
+        private static ViewModels.Repository OpenRepositoryForStandaloneViewer(IClassicDesktopStyleApplicationLifetime desktop, string dirArg, string revision, out Models.Commit commit)
+        {
+            commit = null;
+
+            var dir = string.IsNullOrWhiteSpace(dirArg)
+                ? Directory.GetCurrentDirectory()
+                : Path.GetFullPath(dirArg.Replace('\\', '/').Trim('\"').Trim());
+
+            var test = new Commands.QueryRepositoryRootPath(dir).GetResult();
+            if (!test.IsSuccess || string.IsNullOrEmpty(test.StdOut))
+            {
+                Console.Out.WriteLine(string.IsNullOrWhiteSpace(test.StdErr) ? $"'{dir}' is not in a valid git repository" : test.StdErr.Trim());
+                desktop.Shutdown(-1);
+                return null;
+            }
+
+            var repoPath = test.StdOut.Trim();
+            commit = new Commands.QuerySingleCommit(repoPath, revision).GetResult();
+            if (commit == null)
+            {
+                Console.Out.WriteLine($"'{revision}' is not a valid commit in repository: '{repoPath}'");
+                desktop.Shutdown(-1);
+                return null;
+            }
+
+            Native.OS.SetupExternalTools();
+            Models.AvatarManager.Instance.Start();
+
+            var gitDir = new Commands.QueryGitDir(repoPath).GetResult();
+            var repo = new ViewModels.Repository(true, repoPath, gitDir); // Treat as bare repository to disable file operations on the working copy.
+            repo.RefreshBranches();
+
+            desktop.Exit += (_, _) =>
+            {
+                var pref = ViewModels.Preferences.Instance;
+                pref.SetCanModify();
+                pref.Save();
+            };
+            return repo;
         }
 
         private bool TryLaunchAsCoreEditor(IClassicDesktopStyleApplicationLifetime desktop)
