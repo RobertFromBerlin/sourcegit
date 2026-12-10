@@ -784,42 +784,64 @@ namespace SourceGit.Views
 
             var line = FindNewLineNumberAt(e);
 
-            var openEditor = new MenuItem();
-            openEditor.Header = App.Text("OpenEditorHere");
-            openEditor.Icon = this.CreateMenuIcon("Icons.OpenWith");
-
             var tools = Native.OS.ExternalTools;
-            for (var i = 0; i < tools.Count; i++)
+            var preferred = tools.Find(x => x.IsDefault);
+
+            if (menu.Items.Count > 0)
+                menu.Items.Add(new MenuItem() { Header = "-" });
+
+            // Quick access to the default editor: the one set in `external_editors.json`, otherwise the system default.
+            if (preferred != null)
+                menu.Items.Add(CreateToolItem(preferred, App.Text("OpenEditorHere.With", preferred.Name)));
+            else
+                menu.Items.Add(CreateSystemDefaultItem());
+
+            var others = new MenuItem();
+            others.Header = App.Text("OpenEditorHere");
+            others.Icon = this.CreateMenuIcon("Icons.OpenWith");
+
+            foreach (var tool in tools)
             {
-                var tool = tools[i];
+                if (tool != preferred)
+                    others.Items.Add(CreateToolItem(tool, tool.Name));
+            }
+
+            if (preferred != null)
+            {
+                if (others.Items.Count > 0)
+                    others.Items.Add(new MenuItem() { Header = "-" });
+
+                others.Items.Add(CreateSystemDefaultItem());
+            }
+
+            if (others.Items.Count > 0)
+                menu.Items.Add(others);
+
+            MenuItem CreateToolItem(Models.ExternalTool tool, string header)
+            {
                 var item = new MenuItem();
-                item.Header = tool.Name;
+                item.Header = header;
                 item.Icon = new Image { Width = 16, Height = 16, Source = tool.IconImage };
                 item.Click += (_, ev) =>
                 {
                     tool.LaunchAtLine(fullpath, line);
                     ev.Handled = true;
                 };
-
-                openEditor.Items.Add(item);
+                return item;
             }
 
-            if (tools.Count > 0)
-                openEditor.Items.Add(new MenuItem() { Header = "-" });
-
-            var defaultEditor = new MenuItem();
-            defaultEditor.Header = App.Text("Open.SystemDefaultEditor");
-            defaultEditor.Click += (_, ev) =>
+            MenuItem CreateSystemDefaultItem()
             {
-                Native.OS.OpenWithDefaultEditor(fullpath);
-                ev.Handled = true;
-            };
-            openEditor.Items.Add(defaultEditor);
-
-            if (menu.Items.Count > 0)
-                menu.Items.Add(new MenuItem() { Header = "-" });
-
-            menu.Items.Add(openEditor);
+                var item = new MenuItem();
+                item.Header = App.Text("Open.SystemDefaultEditor");
+                item.Icon = this.CreateMenuIcon("Icons.OpenWith");
+                item.Click += (_, ev) =>
+                {
+                    Native.OS.OpenWithDefaultEditor(fullpath);
+                    ev.Handled = true;
+                };
+                return item;
+            }
         }
 
         private int FindNewLineNumberAt(ContextRequestedEventArgs e)

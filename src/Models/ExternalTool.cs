@@ -28,6 +28,7 @@ namespace SourceGit.Models
         public string ExecFile { get; }
         public Bitmap IconImage { get; }
         public bool SupportOpenFolder { get; }
+        public bool IsDefault { get; init; }
 
         public ExternalTool(string name, string icon, string execFile, Func<string, List<LaunchOption>> optionsGenerator, bool supportOpenFolder, Func<string, int, string> gotoLineArgsGenerator = null)
         {
@@ -117,6 +118,8 @@ namespace SourceGit.Models
     {
         [JsonPropertyName("tools")]
         public Dictionary<string, string> Tools { get; set; } = new Dictionary<string, string>();
+        [JsonPropertyName("default")]
+        public string Default { get; set; } = string.Empty;
         [JsonPropertyName("excludes")]
         public List<string> Excludes { get; set; } = new List<string>();
     }
@@ -155,13 +158,13 @@ namespace SourceGit.Models
 
             if (_customization.Tools.TryGetValue(name, out var customPath) && File.Exists(customPath))
             {
-                Tools.Add(new ExternalTool(name, icon, customPath, optionsGenerator, supportOpenFolder, gotoLineArgsGenerator));
+                Tools.Add(new ExternalTool(name, icon, customPath, optionsGenerator, supportOpenFolder, gotoLineArgsGenerator) { IsDefault = IsDefault(name) });
             }
             else
             {
                 var path = finder();
                 if (!string.IsNullOrEmpty(path) && File.Exists(path))
-                    Tools.Add(new ExternalTool(name, icon, path, optionsGenerator, supportOpenFolder, gotoLineArgsGenerator));
+                    Tools.Add(new ExternalTool(name, icon, path, optionsGenerator, supportOpenFolder, gotoLineArgsGenerator) { IsDefault = IsDefault(name) });
             }
         }
 
@@ -210,13 +213,17 @@ namespace SourceGit.Models
                         if (!supported.Contains(tool.ProductCode))
                             continue;
 
+                        var name = $"{tool.DisplayName} {tool.DisplayVersion}";
                         Tools.Add(new ExternalTool(
-                            $"{tool.DisplayName} {tool.DisplayVersion}",
+                            name,
                             $"JetBrains/{tool.ProductCode}",
                             Path.Combine(tool.InstallLocation, tool.LaunchCommand),
                             null,
                             true,
-                            GenerateJetBrainsGotoLineArgs));
+                            GenerateJetBrainsGotoLineArgs)
+                        {
+                            IsDefault = IsDefault(name)
+                        });
                     }
                 }
                 catch
@@ -224,6 +231,11 @@ namespace SourceGit.Models
                     // Ignore exceptions.
                 }
             }
+        }
+
+        private bool IsDefault(string name)
+        {
+            return name.Equals(_customization.Default, StringComparison.OrdinalIgnoreCase);
         }
 
         private List<ExternalTool.LaunchOption> GenerateVSCodeLaunchOptions(string path)
