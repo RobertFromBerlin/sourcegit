@@ -77,6 +77,38 @@ namespace SourceGit.ViewModels
             set => SetProperty(ref _commitDetailFilesLeftWidth, value);
         }
 
+        // Star weights of the commit list and the details panel in histories page
+        public double HistoriesTopWeight
+        {
+            get;
+            set;
+        } = 1;
+
+        public double HistoriesBottomWeight
+        {
+            get;
+            set;
+        } = 1;
+
+        public double HistoriesLeftWeight
+        {
+            get;
+            set;
+        } = 1;
+
+        public double HistoriesRightWeight
+        {
+            get;
+            set;
+        } = 1;
+
+        // Last selected tab of the commit details in histories page (-1 means it has never been changed)
+        public int CommitDetailActiveTabIndex
+        {
+            get;
+            set;
+        } = -1;
+
         private GridLength _workingCopyLeftWidth = new GridLength(300, GridUnitType.Pixel);
         private GridLength _stashesLeftWidth = new GridLength(300, GridUnitType.Pixel);
         private GridLength _commitDetailChangesLeftWidth = new GridLength(256, GridUnitType.Pixel);

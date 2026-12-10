@@ -183,29 +183,60 @@ namespace SourceGit.ViewModels
 
         public GridLength LeftArea
         {
-            get => _leftArea;
-            set => SetProperty(ref _leftArea, value);
+            get => ToStarLength(Preferences.Instance.Layout.HistoriesLeftWeight);
+            set
+            {
+                var layout = Preferences.Instance.Layout;
+                if (value is { IsStar: true, Value: > 0 } && value.Value != layout.HistoriesLeftWeight)
+                {
+                    layout.HistoriesLeftWeight = value.Value;
+                    OnPropertyChanged();
+                }
+            }
         }
 
         public GridLength RightArea
         {
-            get => _rightArea;
-            set => SetProperty(ref _rightArea, value);
+            get => ToStarLength(Preferences.Instance.Layout.HistoriesRightWeight);
+            set
+            {
+                var layout = Preferences.Instance.Layout;
+                if (value is { IsStar: true, Value: > 0 } && value.Value != layout.HistoriesRightWeight)
+                {
+                    layout.HistoriesRightWeight = value.Value;
+                    OnPropertyChanged();
+                }
+            }
         }
 
         public GridLength TopArea
         {
-            get => _topArea;
-            set => SetProperty(ref _topArea, value);
+            get => ToStarLength(Preferences.Instance.Layout.HistoriesTopWeight);
+            set
+            {
+                var layout = Preferences.Instance.Layout;
+                if (value is { IsStar: true, Value: > 0 } && value.Value != layout.HistoriesTopWeight)
+                {
+                    layout.HistoriesTopWeight = value.Value;
+                    OnPropertyChanged();
+                }
+            }
         }
 
         public GridLength BottomArea
         {
-            get => _isCollapseDetails ? new GridLength(28, GridUnitType.Pixel) : _bottomArea;
+            get => _isCollapseDetails ? new GridLength(28, GridUnitType.Pixel) : ToStarLength(Preferences.Instance.Layout.HistoriesBottomWeight);
             set
             {
-                if (!Preferences.Instance.UseTwoColumnsLayoutInHistories && !_isCollapseDetails)
-                    SetProperty(ref _bottomArea, value);
+                if (Preferences.Instance.UseTwoColumnsLayoutInHistories || _isCollapseDetails)
+                    return;
+
+                var layout = Preferences.Instance.Layout;
+                if (value is { IsStar: true, Value: > 0 } && value.Value != layout.HistoriesBottomWeight)
+                {
+                    layout.HistoriesBottomWeight = value.Value;
+                    OnPropertyChanged();
+                }
             }
         }
 
@@ -236,7 +267,7 @@ namespace SourceGit.ViewModels
         public Histories(Repository repo)
         {
             _repo = repo;
-            _commitDetailSharedData = new CommitDetailSharedData();
+            _commitDetailSharedData = new CommitDetailSharedData(true);
             _searchCommitContext = new SearchCommitContext(repo.FullPath, this);
         }
 
@@ -582,6 +613,11 @@ namespace SourceGit.ViewModels
             Graph = Models.CommitGraph.Generate(commits, firstParentOnly, highlighting, extraHeads);
         }
 
+        private static GridLength ToStarLength(double weight)
+        {
+            return new GridLength(weight > 0 && double.IsFinite(weight) ? weight : 1, GridUnitType.Star);
+        }
+
         private Repository _repo = null;
         private Models.Branch _currentBranch = null;
         private bool _hasSingleRemote = false;
@@ -597,10 +633,6 @@ namespace SourceGit.ViewModels
         private bool _isSearchingCommits = false;
         private SearchCommitContext _searchCommitContext = null;
 
-        private GridLength _leftArea = new(1, GridUnitType.Star);
-        private GridLength _rightArea = new(1, GridUnitType.Star);
-        private GridLength _topArea = new(1, GridUnitType.Star);
-        private GridLength _bottomArea = new(1, GridUnitType.Star);
         private bool _isCollapseDetails = false;
     }
 }

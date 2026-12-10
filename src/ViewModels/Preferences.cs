@@ -125,9 +125,14 @@ namespace SourceGit.ViewModels
 
         public bool ShowChangesInCommitDetailByDefault
         {
-            get;
-            set;
-        } = false;
+            get => _showChangesInCommitDetailByDefault;
+            set
+            {
+                // Forget the last selected tab so that the new default takes effect.
+                if (SetProperty(ref _showChangesInCommitDetailByDefault, value) && !_isLoading)
+                    _layout.CommitDetailActiveTabIndex = -1;
+            }
+        }
 
         public int MaxHistoryCommits
         {
@@ -805,6 +810,7 @@ namespace SourceGit.ViewModels
         private int _editorTabWidth = 4;
         private double _zoom = 1.0;
         private LayoutInfo _layout = new();
+        private bool _showChangesInCommitDetailByDefault = false;
 
         private int _maxHistoryCommits = 20000;
         private int _subjectGuideLength = 50;

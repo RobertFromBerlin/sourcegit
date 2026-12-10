@@ -15,14 +15,29 @@ namespace SourceGit.ViewModels
     {
         public int ActiveTabIndex
         {
-            get;
-            set;
+            get => _activeTabIndex;
+            set
+            {
+                _activeTabIndex = value;
+
+                if (_rememberActiveTab && value is >= 0 and <= 2)
+                    Preferences.Instance.Layout.CommitDetailActiveTabIndex = value;
+            }
         }
 
-        public CommitDetailSharedData()
+        public CommitDetailSharedData(bool rememberActiveTab = false)
         {
-            ActiveTabIndex = Preferences.Instance.ShowChangesInCommitDetailByDefault ? 1 : 0;
+            var pref = Preferences.Instance;
+
+            _rememberActiveTab = rememberActiveTab;
+            _activeTabIndex = pref.ShowChangesInCommitDetailByDefault ? 1 : 0;
+
+            if (rememberActiveTab && pref.Layout.CommitDetailActiveTabIndex is >= 0 and <= 2)
+                _activeTabIndex = pref.Layout.CommitDetailActiveTabIndex;
         }
+
+        private readonly bool _rememberActiveTab;
+        private int _activeTabIndex;
     }
 
     public partial class CommitDetail : ObservableObject
